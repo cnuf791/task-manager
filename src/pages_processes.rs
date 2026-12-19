@@ -523,7 +523,7 @@ impl TaskManagerApp {
                     div()
                         .text_size(px(12.))
                         .font_medium()
-                        .text_color(pal.text_tertiary)
+                        .text_color(label_color)
                         .child(label),
                 );
             }

@@ -58,10 +58,10 @@ impl NethogsSampler {
                     // Any line means NetHogs is alive; refresh the timestamp.
                     *last2.lock().unwrap() = Instant::now();
 
-                    if let Some((pid, rate)) = parse_trace_line(line) {
-                        current.insert(pid, rate);
-                    } else if line.starts_with("TOTAL") || line.starts_with("unknown") {
+                    if line.starts_with("Refreshing") {
                         *latest2.lock().unwrap() = std::mem::take(&mut current);
+                    } else if let Some((pid, rate)) = parse_trace_line(line) {
+                        current.insert(pid, rate);
                     }
                 }
             })
@@ -98,31 +98,43 @@ impl Drop for NethogsSampler {
     }
 }
 
-/// Parse one data line of `nethogs -t`:
-/// `18303 kubuntu /snap/.../pingsender wlo1 1.499 1.334 kB/s`
 fn parse_trace_line(line: &str) -> Option<(u32, NetRate)> {
-    if line.starts_with("PID")
-        || line.starts_with('?')
-        || line.starts_with("TOTAL")
+    // Skip non-data lines.
+    if line.is_empty()
+        || line.starts_with("Refreshing")
+        || line.starts_with("Adding")
+        || line.starts_with("Ethernet")
         || line.starts_with("unknown")
+        || line.starts_with("PID")
+        || line.starts_with("TOTAL")
+        || line.starts_with('?')
     {
         return None;
     }
+
+    // Data line format:
+    //   /snap/firefox/8763/usr/lib/firefox/firefox/26999/1000   0.179297   0.0289063
+    // i.e.  <path>/<pid>/<uid>   <sent_kbps>   <recv_kbps>
     let f: Vec<&str> = line.split_whitespace().collect();
-    if f.len() < 6 {
+    if f.len() < 3 {
         return None;
     }
-    let pid: u32 = f[0].parse().ok()?;
-    let n = f.len();
-    let unit_recv = f[n - 1];
-    let val_recv: f64 = f[n - 2].parse().ok()?;
-    let unit_sent = f[n - 3];
-    let val_sent: f64 = f[n - 4].parse().ok()?;
+    let path = f[0];
+    let sent: f64 = f[1].parse().ok()?;
+    let recv: f64 = f[f.len() - 1].parse().ok()?;
+
+    // Extract PID: the second-to-last slash-separated component.
+    let mut parts = path.rsplit('/');
+    let _uid = parts.next()?;          // "1000"
+    let pid_str = parts.next()?;       // "26999"
+    let pid: u32 = pid_str.parse().ok()?;
+
+    // NetHogs reports in kB/s by default.
     Some((
         pid,
         NetRate {
-            send: val_sent * unit_mult(unit_sent),
-            recv: val_recv * unit_mult(unit_recv),
+            send: sent * 1024.0,
+            recv: recv * 1024.0,
         },
     ))
 }
