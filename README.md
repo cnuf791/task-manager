@@ -148,7 +148,7 @@ sudo apt install -y gcc g++ clang pkg-config libfontconfig-dev libwayland-dev \
 ### Option A — install script (recommended)
 
 ```bash
-git clone https://github.com/aybouzekouk/task-manager.git
+git clone https://github.com/cnuf791/task-manager.git
 cd task-manager
 ./scripts/install.sh
 ```
@@ -181,7 +181,7 @@ component library and its dependencies.
 Tagged releases (`v*`) are built by the [release workflow](.github/workflows/release.yml).
 Each release attaches `task-manager-x86_64-linux.tar.gz` containing the binary,
 launcher, icon and license. Download it from the
-[Releases](https://github.com/aybouzekouk/task-manager/releases) page.
+[Releases](https://github.com/cnuf791/task-manager/releases) page.
 
 ## Usage
 
@@ -227,6 +227,7 @@ src/
     │                  plus `nvidia-smi` queries for NVIDIA GPU telemetry
     ├── desktop.rs     .desktop database, icons, autostart toggling
     ├── services.rs    systemd service inventory
+    ├── nethogs.rs     optional per-process network sampler via `nethogs -t`
     └── actions.rs     signals, nice, efficiency mode, affinity, launch, systemctl
 ```
 

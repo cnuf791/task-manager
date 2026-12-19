@@ -169,6 +169,7 @@ pub enum SortKey {
     Status,
     Cpu,
     Memory,
+    Network,
     Disk,
     Gpu,
     GpuMemory,

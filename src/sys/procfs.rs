@@ -8,6 +8,7 @@ use std::process::Command;
 use std::time::Instant;
 
 use super::desktop::{self, DesktopDb};
+use super::nethogs::NethogsSampler;
 use super::*;
 
 #[derive(Clone)]
@@ -155,6 +156,7 @@ pub struct Collector {
     ticks: u64,
     started: Instant,
     cpu_caches: Vec<CacheInfo>,
+    nethogs: Option<NethogsSampler>,
 }
 
 impl Collector {
@@ -217,6 +219,7 @@ impl Collector {
             app_history: HashMap::new(),
             ticks: 0,
             started: Instant::now(),
+            nethogs: NethogsSampler::try_spawn(),
         }
     }
 
@@ -336,6 +339,9 @@ impl Collector {
         let mut gpu_engine_totals: HashMap<String, u64> = HashMap::new();
         let mut gpu_proc_count = 0u32;
 
+        let net_rates = self.nethogs.as_ref().and_then(|n| n.snapshot());
+        let net_per_process = net_rates.is_some();
+
         for pid in pids {
             let Some(st) = parse_stat(pid) else { continue };
             let cache_key = (pid, st.starttime);
@@ -427,6 +433,12 @@ impl Collector {
             };
             let display_name = st.comm.clone();
 
+            let (net_send_rate, net_recv_rate) = net_rates
+                .as_ref()
+                .and_then(|m| m.get(&pid).copied())
+                .map(|r| (r.send, r.recv))
+                .unwrap_or((0.0, 0.0));
+
             processes.push(ProcessInfo {
                 pid,
                 ppid: st.ppid,
@@ -448,6 +460,9 @@ impl Collector {
                 disk_total: read_bytes + write_bytes,
                 threads: st.threads,
                 handles: prev_handles,
+                net_send_rate,
+                net_recv_rate,
+                net_available: net_per_process,
                 nice: st.nice,
                 priority: st.priority,
                 policy: String::new(),
@@ -505,6 +520,8 @@ impl Collector {
                 g.cpu_pct += p.cpu_pct;
                 g.memory += p.memory;
                 g.disk_rate += p.disk_read_rate + p.disk_write_rate;
+                g.net_send_rate += p.net_send_rate;
+                g.net_recv_rate += p.net_recv_rate;
                 g.gpu_pct += p.gpu_pct;
                 g.gpu_mem += p.gpu_mem;
                 if !p.gpu_engine.is_empty() && p.gpu_pct > g.gpu_engine_pct {
@@ -836,6 +853,7 @@ impl Collector {
             net_rate: net_send_total + net_recv_total,
             gpu_pct: gpu_usage_total,
         };
+        snap.net_per_process = net_per_process;
         snap.by_pid = by_pid;
         snap.groups = groups;
         snap.processes = processes;

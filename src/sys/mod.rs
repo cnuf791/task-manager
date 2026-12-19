@@ -5,6 +5,7 @@ pub mod actions;
 pub mod desktop;
 pub mod procfs;
 pub mod services;
+mod nethogs;
 
 use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
@@ -48,6 +49,10 @@ pub struct ProcessInfo {
     pub disk_total: u64,
     pub threads: u32,
     pub handles: u32,
+    //network
+    pub net_send_rate: f64,
+    pub net_recv_rate: f64,
+    pub net_available: bool,
     pub nice: i32,
     pub priority: i32,
     pub policy: String,
@@ -93,6 +98,9 @@ pub struct GroupStats {
     pub cpu_pct: f32,
     pub memory: u64,
     pub disk_rate: f64,
+    //network
+    pub net_send_rate: f64,
+    pub net_recv_rate: f64,
     pub gpu_pct: f32,
     pub gpu_mem: u64,
     /// Busiest GPU engine among the group's processes.
@@ -317,6 +325,7 @@ pub struct Snapshot {
     pub groups: HashMap<String, GroupStats>,
     pub cpu: CpuStats,
     pub mem: MemStats,
+    pub net_per_process: bool,
     pub disks: Vec<DiskStats>,
     pub nets: Vec<NetStats>,
     pub gpus: Vec<GpuStats>,

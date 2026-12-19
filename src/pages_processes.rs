@@ -32,7 +32,7 @@ fn proc_sort_key(col: ProcColumn) -> Option<SortKey> {
         ProcColumn::Cpu => SortKey::Cpu,
         ProcColumn::Memory => SortKey::Memory,
         ProcColumn::Disk => SortKey::Disk,
-        ProcColumn::Network => return None,
+        ProcColumn::Network => SortKey::Network,
         ProcColumn::Gpu => SortKey::Gpu,
         ProcColumn::GpuMemory => SortKey::GpuMemory,
         ProcColumn::GpuEngine => SortKey::GpuEngine,
