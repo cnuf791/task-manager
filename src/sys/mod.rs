@@ -138,6 +138,7 @@ pub struct CpuStats {
     pub virtualization: bool,
     pub model: String,
     pub caches: Vec<CacheInfo>,
+    pub temperature_c: Option<f32>,
 }
 
 #[derive(Clone, Debug, Default)]

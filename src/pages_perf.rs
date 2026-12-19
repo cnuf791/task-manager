@@ -397,6 +397,12 @@ impl TaskManagerApp {
             vec![
                 ("Utilization", format_pct(snap.cpu.usage)),
                 ("Speed", format_ghz(snap.cpu.speed_mhz as f64)),
+                (
+                    "Temperature",
+                    snap.cpu.temperature_c
+                        .map(|t| format!("{t:.0} °C"))
+                        .unwrap_or_else(|| "—".into()),
+                ),
                 ("Processes", format_count(snap.cpu.processes as u64)),
                 ("Threads", format_count(snap.cpu.threads as u64)),
                 ("Handles", format_count(snap.cpu.handles as u64)),

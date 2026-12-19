@@ -841,6 +841,7 @@ impl Collector {
             virtualization: self.virtualization,
             model: self.cpu_model.clone(),
             caches: self.cpu_caches.clone(),
+            temperature_c: read_cpu_temp(),
         };
 
         snap.overview = Overview {
@@ -1480,6 +1481,72 @@ fn read_cpu_speed_mhz(ncpu: &usize) -> f32 {
         }
     }
     0.0
+}
+
+/// Read the CPU package temperature from sysfs (millidegrees → °C).
+/// Prefers the package sensor (`x86_pkg_temp`, `coretemp`, `k10temp`,
+/// `zenpower`) over `acpitz`, which often reports a bogus 27.8 °C.
+fn read_cpu_temp() -> Option<f32> {
+    const PREFERRED: &[&str] = &[
+        "x86_pkg_temp",
+        "coretemp",
+        "k10temp",
+        "zenpower",
+        "cpu_thermal",
+        "cpu",
+    ];
+
+    // 1) /sys/class/thermal/thermal_zone*
+    if let Ok(rd) = fs::read_dir("/sys/class/thermal") {
+        for e in rd.flatten() {
+            let p = e.path();
+            let Some(ty) = read_trim(&p.join("type").to_string_lossy()) else { continue };
+            let ty_l = ty.to_ascii_lowercase();
+            if PREFERRED.iter().any(|k| ty_l.contains(k)) {
+                if let Some(raw) = read_trim(&p.join("temp").to_string_lossy())
+                    .and_then(|s| s.parse::<f32>().ok())
+                {
+                    let c = raw / 1000.0;
+                    if (0.0..=150.0).contains(&c) {
+                        return Some(c);
+                    }
+                }
+            }
+        }
+    }
+
+    // 2) /sys/class/hwmon/hwmon* (coretemp / k10temp / zenpower)
+    if let Ok(rd) = fs::read_dir("/sys/class/hwmon") {
+        for e in rd.flatten() {
+            let p = e.path();
+            let name = read_trim(&p.join("name").to_string_lossy()).unwrap_or_default();
+            let name_l = name.to_ascii_lowercase();
+            if !matches!(name_l.as_str(), "coretemp" | "k10temp" | "zenpower" | "cpu_thermal") {
+                continue;
+            }
+            let mut candidates: Vec<PathBuf> = Vec::new();
+            if let Some(label) = read_trim(&p.join("temp1_label").to_string_lossy()) {
+                if label.to_ascii_lowercase().contains("package") {
+                    candidates.push(p.join("temp1_input"));
+                }
+            }
+            for i in 1..=8 {
+                candidates.push(p.join(format!("temp{i}_input")));
+            }
+            for f in candidates {
+                if let Some(raw) = read_trim(&f.to_string_lossy())
+                    .and_then(|s| s.parse::<f32>().ok())
+                {
+                    let c = raw / 1000.0;
+                    if (0.0..=150.0).contains(&c) {
+                        return Some(c);
+                    }
+                }
+            }
+        }
+    }
+
+    None
 }
 
 fn cpu_info() -> (String, usize, usize, bool, f32) {
