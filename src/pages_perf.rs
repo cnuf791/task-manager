@@ -489,7 +489,8 @@ impl TaskManagerApp {
                 pal,
             ))
             .child(graph)
-            .child(cache_section);
+            .child(cache_section)
+            .child(stats);
 
         // Logical processor grid.
         let mut grid = v_flex().gap_1p5().w_full();
