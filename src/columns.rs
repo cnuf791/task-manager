@@ -44,6 +44,7 @@ pub enum ProcColumn {
     Disk,
     Network,
     Gpu,
+    GpuMemory,
     GpuEngine,
 }
 
@@ -51,7 +52,12 @@ impl ProcColumn {
     pub fn right_aligned(self) -> bool {
         matches!(
             self,
-            Self::Cpu | Self::Memory | Self::Disk | Self::Network | Self::Gpu
+            Self::Cpu
+                | Self::Memory
+                | Self::Disk
+                | Self::Network
+                | Self::Gpu
+                | Self::GpuMemory
         )
     }
 }
@@ -65,6 +71,7 @@ impl Column for ProcColumn {
         Self::Disk,
         Self::Network,
         Self::Gpu,
+        Self::GpuMemory,
         Self::GpuEngine,
     ];
 
@@ -77,6 +84,7 @@ impl Column for ProcColumn {
             Self::Disk => "disk",
             Self::Network => "network",
             Self::Gpu => "gpu",
+            Self::GpuMemory => "gpu_memory",
             Self::GpuEngine => "gpu_engine",
         }
     }
@@ -90,6 +98,7 @@ impl Column for ProcColumn {
             Self::Disk => "Disk",
             Self::Network => "Network",
             Self::Gpu => "GPU",
+            Self::GpuMemory => "GPU memory",
             Self::GpuEngine => "GPU engine",
         }
     }
@@ -103,12 +112,13 @@ impl Column for ProcColumn {
             Self::Disk => 94.0,
             Self::Network => 94.0,
             Self::Gpu => 68.0,
+            Self::GpuMemory => 106.0,
             Self::GpuEngine => 108.0,
         }
     }
 
     fn default_visible(self) -> bool {
-        !matches!(self, Self::GpuEngine)
+        !matches!(self, Self::GpuMemory | Self::GpuEngine)
     }
 
     fn min_width(self) -> f32 {
@@ -120,6 +130,7 @@ impl Column for ProcColumn {
             Self::Disk => 72.0,
             Self::Network => 72.0,
             Self::Gpu => 56.0,
+            Self::GpuMemory => 84.0,
             Self::GpuEngine => 84.0,
         }
     }

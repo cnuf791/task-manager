@@ -34,6 +34,7 @@ fn proc_sort_key(col: ProcColumn) -> Option<SortKey> {
         ProcColumn::Disk => SortKey::Disk,
         ProcColumn::Network => return None,
         ProcColumn::Gpu => SortKey::Gpu,
+        ProcColumn::GpuMemory => SortKey::GpuMemory,
         ProcColumn::GpuEngine => SortKey::GpuEngine,
     })
 }
@@ -779,6 +780,13 @@ impl TaskManagerApp {
             .map(|p| p.gpu_pct)
             .fold(0.0f32, f32::max)
             .max(0.01);
+        let max_gpu_mem = snap
+            .processes
+            .iter()
+            .map(|p| p.gpu_mem)
+            .max()
+            .unwrap_or(1)
+            .max(1) as f32;
 
         match row {
             ProcRow::Empty => v_flex()
@@ -863,6 +871,7 @@ impl TaskManagerApp {
                 let t_mem = (g.memory as f32 / max_mem).powf(0.75).clamp(0.0, 1.0);
                 let t_disk = (g.disk_rate as f32 / max_disk).powf(0.75).clamp(0.0, 1.0);
                 let t_gpu = (g.gpu_pct / max_gpu).powf(0.75).clamp(0.0, 1.0);
+                let t_gpu_mem = (g.gpu_mem as f32 / max_gpu_mem).powf(0.75).clamp(0.0, 1.0);
                 let count = g.pids.len();
                 let icon_hint = g.icon_hint.clone();
                 let name = g.name.clone();
@@ -1041,6 +1050,21 @@ impl TaskManagerApp {
                             pal.text,
                         )
                         .into_any_element(),
+                        ProcColumn::GpuMemory => num_cell(
+                            pal.heat_bg(base, t_gpu_mem),
+                            if g.gpu_mem > 0 {
+                                format_memory(g.gpu_mem)
+                            } else {
+                                "—".into()
+                            },
+                            width,
+                            if g.gpu_mem > 0 {
+                                pal.text
+                            } else {
+                                pal.text_tertiary
+                            },
+                        )
+                        .into_any_element(),
                         ProcColumn::GpuEngine => gpu_engine_cell(&g.gpu_engine, width, pal),
                     };
                     row_el = row_el.child(cell);
@@ -1080,6 +1104,7 @@ impl TaskManagerApp {
                 let disk_rate = p.disk_read_rate + p.disk_write_rate;
                 let t_disk = (disk_rate as f32 / max_disk).powf(0.75).clamp(0.0, 1.0);
                 let t_gpu = (p.gpu_pct / max_gpu).powf(0.75).clamp(0.0, 1.0);
+                let t_gpu_mem = (p.gpu_mem as f32 / max_gpu_mem).powf(0.75).clamp(0.0, 1.0);
 
                 let mut row_el = h_flex()
                     .id(("proc-pid", pid))
@@ -1208,6 +1233,21 @@ impl TaskManagerApp {
                             format_pct(p.gpu_pct),
                             width,
                             pal.text,
+                        )
+                        .into_any_element(),
+                        ProcColumn::GpuMemory => num_cell(
+                            pal.heat_bg(base, t_gpu_mem),
+                            if p.gpu_mem > 0 {
+                                format_memory(p.gpu_mem)
+                            } else {
+                                "—".into()
+                            },
+                            width,
+                            if p.gpu_mem > 0 {
+                                pal.text
+                            } else {
+                                pal.text_tertiary
+                            },
                         )
                         .into_any_element(),
                         ProcColumn::GpuEngine => gpu_engine_cell(&p.gpu_engine, width, pal),

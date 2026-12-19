@@ -171,6 +171,7 @@ pub enum SortKey {
     Memory,
     Disk,
     Gpu,
+    GpuMemory,
     GpuEngine,
 }
 
@@ -663,6 +664,11 @@ impl TaskManagerApp {
                     let cb = snap.groups.get(*b).map(|g| g.gpu_pct).unwrap_or(0.0);
                     cmp_f32(ca, cb)
                 }
+                SortKey::GpuMemory => {
+                    let ca = snap.groups.get(*a).map(|g| g.gpu_mem).unwrap_or(0);
+                    let cb = snap.groups.get(*b).map(|g| g.gpu_mem).unwrap_or(0);
+                    ca.cmp(&cb)
+                }
                 SortKey::GpuEngine => {
                     let ea = snap
                         .groups
@@ -738,6 +744,10 @@ impl TaskManagerApp {
                         pa.map(|p| p.gpu_pct).unwrap_or(0.0),
                         pb.map(|p| p.gpu_pct).unwrap_or(0.0),
                     ),
+                    SortKey::GpuMemory => pa
+                        .map(|p| p.gpu_mem)
+                        .unwrap_or(0)
+                        .cmp(&pb.map(|p| p.gpu_mem).unwrap_or(0)),
                     SortKey::GpuEngine => {
                         let ea = pa.map(|p| p.gpu_engine.to_lowercase()).unwrap_or_default();
                         let eb = pb.map(|p| p.gpu_engine.to_lowercase()).unwrap_or_default();
@@ -820,6 +830,10 @@ impl TaskManagerApp {
                         pa.map(|p| p.gpu_pct).unwrap_or(0.0),
                         pb.map(|p| p.gpu_pct).unwrap_or(0.0),
                     ),
+                    SortKey::GpuMemory => pa
+                        .map(|p| p.gpu_mem)
+                        .unwrap_or(0)
+                        .cmp(&pb.map(|p| p.gpu_mem).unwrap_or(0)),
                     SortKey::GpuEngine => {
                         let ea = pa.map(|p| p.gpu_engine.to_lowercase()).unwrap_or_default();
                         let eb = pb.map(|p| p.gpu_engine.to_lowercase()).unwrap_or_default();

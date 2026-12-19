@@ -353,7 +353,7 @@ impl Collector {
             };
             let nvidia_proc = nvidia_procs.get(&pid).copied();
             if let Some(np) = nvidia_proc {
-                gpu_mem = np.mem;
+                gpu_mem = gpu_mem.saturating_add(np.mem);
             }
 
             let ticks = st.utime + st.stime;
@@ -1213,7 +1213,8 @@ fn scan_fdinfo(pid: u32) -> (u32, Vec<(String, u64)>, u64) {
     }
     struct Client {
         engines: HashMap<String, u64>,
-        regions: HashMap<String, u64>,
+        /// region name (e.g. "vram0", "system0", "gtt") -> (resident bytes, total bytes)
+        regions: HashMap<String, (u64, u64)>,
     }
     let mut clients: HashMap<String, Client> = HashMap::new();
     for fd in drm_fds {
@@ -1225,7 +1226,8 @@ fn scan_fdinfo(pid: u32) -> (u32, Vec<(String, u64)>, u64) {
         }
         let mut client_id = fd.clone();
         let mut parsed_engines: Vec<(String, u64)> = Vec::new();
-        let mut parsed_regions: Vec<(String, u64)> = Vec::new();
+        // (region, bytes, is_total)
+        let mut parsed_regions: Vec<(String, u64, bool)> = Vec::new();
         for line in info.lines() {
             let Some((k, v)) = line.split_once(':') else {
                 continue;
@@ -1244,14 +1246,28 @@ fn scan_fdinfo(pid: u32) -> (u32, Vec<(String, u64)>, u64) {
                 {
                     parsed_engines.push((engine.to_string(), ns));
                 }
-            } else if k.starts_with("drm-resident-") || k.starts_with("drm-memory-") {
-                if let Some(kib) = v
-                    .split_whitespace()
-                    .next()
-                    .and_then(|x| x.parse::<u64>().ok())
-                {
-                    parsed_regions.push((k.to_string(), kib * 1024));
-                }
+            } else {
+                let (region, is_total) = if let Some(r) = k.strip_prefix("drm-resident-") {
+                    (r, false)
+                } else if let Some(r) = k.strip_prefix("drm-memory-") {
+                    (r, false)
+                } else if let Some(r) = k.strip_prefix("drm-total-") {
+                    (r, true)
+                } else {
+                    continue;
+                };
+                let mut it = v.split_whitespace();
+                let Some(num) = it.next().and_then(|x| x.parse::<u64>().ok()) else {
+                    continue;
+                };
+                let mult = match it.next() {
+                    Some("KiB") | Some("kB") | Some("KB") | None => 1024,
+                    Some("MiB") | Some("MB") => 1024 * 1024,
+                    Some("GiB") | Some("GB") => 1024 * 1024 * 1024,
+                    Some("B") => 1,
+                    _ => 1024,
+                };
+                parsed_regions.push((region.to_string(), num.saturating_mul(mult), is_total));
             }
         }
         let c = clients.entry(client_id).or_insert_with(|| Client {
@@ -1264,8 +1280,13 @@ fn scan_fdinfo(pid: u32) -> (u32, Vec<(String, u64)>, u64) {
                 *e = ns;
             }
         }
-        for (key, bytes) in parsed_regions {
-            c.regions.insert(key, bytes);
+        for (region, bytes, is_total) in parsed_regions {
+            let e = c.regions.entry(region).or_insert((0, 0));
+            if is_total {
+                e.1 = e.1.max(bytes);
+            } else {
+                e.0 = e.0.max(bytes);
+            }
         }
     }
     let mut engines: HashMap<String, u64> = HashMap::new();
@@ -1274,7 +1295,18 @@ fn scan_fdinfo(pid: u32) -> (u32, Vec<(String, u64)>, u64) {
         for (name, ns) in &c.engines {
             *engines.entry(name.clone()).or_insert(0) += *ns;
         }
-        mem += c.regions.values().sum::<u64>();
+        // Prefer dedicated VRAM (vram*/local*); fall back to shared memory
+        // (system*/gtt) for integrated GPUs.
+        let (mut dedicated, mut shared) = (0u64, 0u64);
+        for (region, (resident, total)) in &c.regions {
+            let bytes = if *resident > 0 { *resident } else { *total };
+            if region.starts_with("vram") || region.starts_with("local") {
+                dedicated += bytes;
+            } else {
+                shared += bytes;
+            }
+        }
+        mem += if dedicated > 0 { dedicated } else { shared };
     }
     let mut engines: Vec<(String, u64)> = engines.into_iter().collect();
     engines.sort_by(|a, b| a.0.cmp(&b.0));
@@ -1944,6 +1976,41 @@ pub(crate) fn parse_nvidia_pmon(text: &str, out: &mut HashMap<u32, NvidiaProc>) 
         }
     }
 }
+/// Parse `nvidia-smi pmon -s m -c 1`. Columns are located via the header line;
+/// the following unit line (`# Idx # C+G MB ...`) is ignored.
+pub(crate) fn parse_nvidia_pmon_mem(text: &str, out: &mut HashMap<u32, NvidiaProc>) {
+    let mut pid_ix: Option<usize> = None;
+    let mut fb_ix: Option<usize> = None;
+    for line in text.lines() {
+        let line = line.trim();
+        if line.is_empty() {
+            continue;
+        }
+        if let Some(h) = line.strip_prefix('#') {
+            let cols: Vec<&str> = h.split_whitespace().collect();
+            if let (Some(p), Some(f)) = (
+                cols.iter().position(|c| *c == "pid"),
+                cols.iter().position(|c| *c == "fb"),
+            ) {
+                pid_ix = Some(p);
+                fb_ix = Some(f);
+            }
+            continue;
+        }
+        let (Some(pi), Some(fi)) = (pid_ix, fb_ix) else {
+            continue;
+        };
+        let f: Vec<&str> = line.split_whitespace().collect();
+        let (Some(pid), Some(mib)) = (
+            f.get(pi).and_then(|v| v.parse::<u32>().ok()),
+            f.get(fi).and_then(|v| csv_num(v)),
+        ) else {
+            continue;
+        };
+        let e = out.entry(pid).or_default();
+        e.mem = e.mem.max((mib.max(0.0) * 1024.0 * 1024.0) as u64);
+    }
+}
 
 /// Human-friendly GPU engine name for a DRM `fdinfo` engine key.
 fn drm_engine_label(name: &str) -> String {
@@ -1985,6 +2052,9 @@ fn query_nvidia_processes() -> HashMap<u32, NvidiaProc> {
     }
     if let Some(text) = run_nvidia_smi(&["pmon", "-c", "1"]) {
         parse_nvidia_pmon(&text, &mut out);
+    }
+    if let Some(text) = run_nvidia_smi(&["pmon", "-s", "m", "-c", "1"]) {
+        parse_nvidia_pmon_mem(&text, &mut out);
     }
     out
 }
