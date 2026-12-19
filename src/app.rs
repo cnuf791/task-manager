@@ -660,6 +660,11 @@ impl TaskManagerApp {
                     let cb = snap.groups.get(*b).map(|g| g.disk_rate).unwrap_or(0.0);
                     cmp_f32(ca as f32, cb as f32)
                 }
+                SortKey::Network => {
+                    let ca = snap.groups.get(*a).map(|g| g.net_send_rate + g.net_recv_rate).unwrap_or(0.0);
+                    let cb = snap.groups.get(*b).map(|g| g.net_send_rate + g.net_recv_rate).unwrap_or(0.0);
+                    cmp_f32(ca as f32, cb as f32)
+                }
                 SortKey::Gpu => {
                     let ca = snap.groups.get(*a).map(|g| g.gpu_pct).unwrap_or(0.0);
                     let cb = snap.groups.get(*b).map(|g| g.gpu_pct).unwrap_or(0.0);
@@ -739,6 +744,12 @@ impl TaskManagerApp {
                         pa.map(|p| (p.disk_read_rate + p.disk_write_rate) as f32)
                             .unwrap_or(0.0),
                         pb.map(|p| (p.disk_read_rate + p.disk_write_rate) as f32)
+                            .unwrap_or(0.0),
+                    ),
+                    SortKey::Network => cmp_f32(
+                        pa.map(|p| (p.net_send_rate + p.net_recv_rate) as f32)
+                            .unwrap_or(0.0),
+                        pb.map(|p| (p.net_send_rate + p.net_recv_rate) as f32)
                             .unwrap_or(0.0),
                     ),
                     SortKey::Gpu => cmp_f32(
@@ -825,6 +836,12 @@ impl TaskManagerApp {
                         pa.map(|p| (p.disk_read_rate + p.disk_write_rate) as f32)
                             .unwrap_or(0.0),
                         pb.map(|p| (p.disk_read_rate + p.disk_write_rate) as f32)
+                            .unwrap_or(0.0),
+                    ),
+                    SortKey::Network => cmp_f32(
+                        pa.map(|p| (p.net_send_rate + p.net_recv_rate) as f32)
+                            .unwrap_or(0.0),
+                        pb.map(|p| (p.net_send_rate + p.net_recv_rate) as f32)
                             .unwrap_or(0.0),
                     ),
                     SortKey::Gpu => cmp_f32(
@@ -1443,7 +1460,7 @@ impl TaskManagerApp {
             self.pv.desc = !self.pv.desc;
         } else {
             self.pv.sort = key;
-            self.pv.desc = !matches!(key, SortKey::Name | SortKey::GpuEngine);
+            self.pv.desc = !matches!(key, SortKey::Name | SortKey::GpuEngine | SortKey::Network);
         }
         self.rebuild_proc_rows();
         cx.notify();
