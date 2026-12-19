@@ -352,7 +352,7 @@ impl TaskManagerApp {
                 (
                     n.map(|n| n.kind.clone())
                         .unwrap_or_else(|| "Network".into()),
-                    format_pct(n.map(|n| n.usage_pct).unwrap_or(0.0)),
+                    format_net_rate(total),
                     hist(&snap.history.net),
                     max,
                     pal.net,
@@ -1041,7 +1041,17 @@ impl TaskManagerApp {
                         )
                         .into_any_element(),
                         ProcColumn::Network => {
-                            num_cell(base, "—".into(), width, pal.text_tertiary).into_any_element()
+                            let total = g.net_send_rate + g.net_recv_rate;
+                            if !snap.net_per_process {
+                                num_cell(base, "—".into(), width, pal.text_tertiary)
+                                    .into_any_element()
+                            } else if total > 0.0 {
+                                num_cell(base, format_net_rate(total), width, pal.text)
+                                    .into_any_element()
+                            } else {
+                                num_cell(base, "0 B/s".into(), width, pal.text_tertiary)
+                                    .into_any_element()
+                            }
                         }
                         ProcColumn::Gpu => num_cell(
                             pal.heat_bg(base, t_gpu),
@@ -1226,7 +1236,17 @@ impl TaskManagerApp {
                         )
                         .into_any_element(),
                         ProcColumn::Network => {
-                            num_cell(base, "—".into(), width, pal.text_tertiary).into_any_element()
+                            let total = p.net_send_rate + p.net_recv_rate;
+                            if !p.net_available {
+                                num_cell(base, "—".into(), width, pal.text_tertiary)
+                                    .into_any_element()
+                            } else if total > 0.0 {
+                                num_cell(base, format_net_rate(total), width, pal.text)
+                                    .into_any_element()
+                            } else {
+                                num_cell(base, "0 B/s".into(), width, pal.text_tertiary)
+                                    .into_any_element()
+                            }
                         }
                         ProcColumn::Gpu => num_cell(
                             pal.heat_bg(base, t_gpu),

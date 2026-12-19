@@ -888,7 +888,8 @@ impl TaskManagerApp {
                         "Unknown".into()
                     },
                 ),
-                ("Utilization", format_pct(n.usage_pct)),
+                ("Throughput", format_net_rate(n.send_rate + n.recv_rate)),
+                ("Utilization (of link)", format_pct(n.usage_pct)),
                 (
                     "IPv4 address",
                     if n.ip.is_empty() {
