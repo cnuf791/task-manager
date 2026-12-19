@@ -340,7 +340,7 @@ impl Collector {
         let mut gpu_proc_count = 0u32;
 
         let net_rates = self.nethogs.as_ref().and_then(|n| n.snapshot());
-        let net_per_process = net_rates.is_some();
+        let net_per_process = self.nethogs.is_some();
 
         for pid in pids {
             let Some(st) = parse_stat(pid) else { continue };
