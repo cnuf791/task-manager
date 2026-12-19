@@ -158,7 +158,7 @@ impl DetailColumn {
     pub fn right_aligned(self) -> bool {
         matches!(
             self,
-            Self::Cpu | Self::Memory | Self::Disk | Self::Network | Self::Gpu | Self::GpuMemory
+            Self::Cpu | Self::Memory | Self::Handles | Self::Threads | Self::Pid
         )
     }
 }
