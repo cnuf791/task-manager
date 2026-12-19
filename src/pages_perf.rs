@@ -422,7 +422,54 @@ impl TaskManagerApp {
             pal,
             2,
         );
+        // Cache hierarchy cards.
+        let cache_cards = h_flex()
+            .gap_2()
+            .flex_wrap()
+            .children(snap.cpu.caches.iter().map(|c| {
+                let label = match (c.level, c.kind.as_str()) {
+                    (1, "Data") => "L1 Data".to_string(),
+                    (1, "Instruction") => "L1 Instruction".to_string(),
+                    (1, "Unified") => "L1".to_string(),
+                    (n, "Data") => format!("L{n} Data"),
+                    (n, "Instruction") => format!("L{n} Instruction"),
+                    (n, "Unified") => format!("L{n}"),
+                    (n, other) => format!("L{n} {other}"),
+                };
+                v_flex()
+                    .gap_1()
+                    .w(px(132.))
+                    .px_2p5()
+                    .py_2()
+                    .rounded(px(6.))
+                    .bg(pal.surface_alt)
+                    .border_1()
+                    .border_color(pal.border)
+                    .child(
+                        div()
+                            .text_size(px(11.5))
+                            .text_color(pal.text_secondary)
+                            .child(label),
+                    )
+                    .child(
+                        div()
+                            .text_size(px(14.))
+                            .font_semibold()
+                            .text_color(pal.text)
+                            .child(format_bytes(c.size)),
+                    )
+            }));
 
+        let cache_section = v_flex()
+            .gap_2()
+            .child(
+                div()
+                    .text_size(px(12.))
+                    .font_semibold()
+                    .text_color(pal.text_secondary)
+                    .child("Cache"),
+            )
+            .child(cache_cards);
         let left = v_flex()
             .flex_1()
             .min_w_0()
@@ -436,7 +483,7 @@ impl TaskManagerApp {
                 pal,
             ))
             .child(graph)
-            .child(stats);
+            .child(cache_section);
 
         // Logical processor grid.
         let mut grid = v_flex().gap_1p5().w_full();

@@ -154,6 +154,7 @@ pub struct Collector {
     app_history: HashMap<String, AppHistoryEntry>,
     ticks: u64,
     started: Instant,
+    cpu_caches: Vec<CacheInfo>,
 }
 
 impl Collector {
@@ -167,6 +168,7 @@ impl Collector {
         let (users, full_names, admins) = load_users();
         let mem_total = read_meminfo_raw().mem_total;
         let (cpu_model, physical_cores, sockets, virtualization, cpuinfo_max_mhz) = cpu_info();
+        let cpu_caches = read_cpu_caches();
         let cpu_base_mhz = read_trim("/sys/devices/system/cpu/cpu0/cpufreq/base_frequency")
             .and_then(|v| v.parse::<f32>().ok())
             .map(|khz| khz / 1000.0)
@@ -209,6 +211,7 @@ impl Collector {
             physical_cores,
             sockets,
             cpu_model,
+            cpu_caches,
             boot_time,
             history,
             app_history: HashMap::new(),
@@ -820,6 +823,7 @@ impl Collector {
             uptime_secs,
             virtualization: self.virtualization,
             model: self.cpu_model.clone(),
+            caches: self.cpu_caches.clone(),
         };
 
         snap.overview = Overview {
@@ -1506,6 +1510,63 @@ fn cpu_info() -> (String, usize, usize, bool, f32) {
         .len()
         .max(cores_per_socket * phys_ids.len().max(1));
     (model, physical, phys_ids.len().max(1), virt, max_mhz)
+}
+
+/// Read the CPU cache hierarchy from sysfs. Linux exposes one directory per
+/// cache level/type under `/sys/devices/system/cpu/cpu0/cache/`.
+fn read_cpu_caches() -> Vec<CacheInfo> {
+    let mut out = Vec::new();
+    let Ok(rd) = fs::read_dir("/sys/devices/system/cpu/cpu0/cache") else {
+        return out;
+    };
+    let mut indices: Vec<PathBuf> = rd
+        .flatten()
+        .map(|e| e.path())
+        .filter(|p| {
+            p.file_name()
+                .and_then(|n| n.to_str())
+                .map(|n| n.starts_with("index"))
+                .unwrap_or(false)
+        })
+        .collect();
+    indices.sort();
+    for dir in indices {
+        let level = read_trim(&dir.join("level").to_string_lossy())
+            .and_then(|v| v.parse::<u8>().ok())
+            .unwrap_or(0);
+        if level == 0 {
+            continue;
+        }
+        let kind = read_trim(&dir.join("type").to_string_lossy()).unwrap_or_default();
+        // `size` looks like "32K", "512K", "12288K" — K = KiB.
+        let size = read_trim(&dir.join("size").to_string_lossy())
+            .and_then(|s| {
+                let s = s.trim();
+                if let Some(k) = s.strip_suffix('K').or_else(|| s.strip_suffix('k')) {
+                    k.parse::<u64>().ok().map(|v| v * 1024)
+                } else if let Some(m) = s.strip_suffix('M').or_else(|| s.strip_suffix('m')) {
+                    m.parse::<u64>().ok().map(|v| v * 1024 * 1024)
+                } else {
+                    s.parse::<u64>().ok()
+                }
+            })
+            .unwrap_or(0);
+        if size == 0 {
+            continue;
+        }
+        out.push(CacheInfo {
+            level,
+            kind,
+            size,
+        });
+    }
+    // Sort by level, then Data/Instruction/Unified so display order is stable.
+    out.sort_by(|a, b| {
+        a.level
+            .cmp(&b.level)
+            .then_with(|| a.kind.cmp(&b.kind))
+    });
+    out
 }
 
 fn read_os_name() -> String {

@@ -107,6 +107,13 @@ pub struct GroupStats {
 }
 
 #[derive(Clone, Debug, Default)]
+pub struct CacheInfo {
+    pub level: u8,        // 1, 2, 3, ...
+    pub kind: String,     // "Data", "Instruction", "Unified"
+    pub size: u64,        // bytes
+}
+
+#[derive(Clone, Debug, Default)]
 pub struct CpuStats {
     pub usage: f32,
     pub per_core: Vec<f32>,
@@ -122,6 +129,7 @@ pub struct CpuStats {
     pub uptime_secs: u64,
     pub virtualization: bool,
     pub model: String,
+    pub caches: Vec<CacheInfo>,
 }
 
 #[derive(Clone, Debug, Default)]
